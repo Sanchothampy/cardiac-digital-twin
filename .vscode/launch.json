@@ -1,0 +1,102 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Seed database",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/backend/scripts/seed.py",
+      "args": ["--reset"],
+      "cwd": "${workspaceFolder}/backend",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Backend (FastAPI)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["app.main:app", "--reload", "--port", "8000"],
+      "cwd": "${workspaceFolder}/backend",
+      "jinja": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Device simulator",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/backend/scripts/simulate_devices.py",
+      "cwd": "${workspaceFolder}/backend",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "ML: prepare PTB-XL",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.prepare_ptbxl",
+      "args": ["--ptbxl", "data/ptb-xl-1.0.3", "--out", "data/processed"],
+      "cwd": "${workspaceFolder}/ml",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "ML: make synthetic dataset",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.make_synthetic",
+      "args": ["--n", "1500"],
+      "cwd": "${workspaceFolder}/ml",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "ML: train",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.train",
+      "args": ["--data", "data/processed", "--epochs", "30"],
+      "cwd": "${workspaceFolder}/ml",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "ML: evaluate",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.evaluate",
+      "args": ["--data", "data/processed"],
+      "cwd": "${workspaceFolder}/ml",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "ML: Grad-CAM figure (AF)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "src.xai",
+      "args": ["--data", "data/processed", "--cls", "af"],
+      "cwd": "${workspaceFolder}/ml",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "FL: FedAvg simulation",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "federated.fedavg_sim",
+      "args": ["--data", "data/processed", "--clients", "4", "--rounds", "20"],
+      "cwd": "${workspaceFolder}/ml",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Backend tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q"],
+      "cwd": "${workspaceFolder}/backend",
+      "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Backend + Simulator",
+      "configurations": ["Backend (FastAPI)", "Device simulator"],
+      "stopAll": true
+    }
+  ]
+}

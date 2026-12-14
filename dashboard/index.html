@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CardioTwin Clinician Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Inter+Tight:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a calm clinical console, dense and exact
+   IDEA the ECG paper strip and the bedside monitor a cardiologist reads every day
+   PICTURE a live rhythm strip on pink millimetre grid, AI attribution shaded on the beats that drove the call
+   COLOUR ECG-paper white with pink grid, graphite ink, alarm red for critical, amber for watch
+   TYPE Inter Tight for vitals and titles + Atkinson Hyperlegible for text (built for low vision)
+   LAYOUT patient roster column left, selected twin right: strip full width, then call+vitals, trend+alerts+risk; phone: roster becomes a chip scroller above */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#120d0f);--paper:light-dark(#fff7f7,#1a1214);--ink:light-dark(#1b1417,#f3eaec);--mute:light-dark(#6b5a60,#b3a3a8);
+--rule:light-dark(#ecdfe2,#33262a);--g1:light-dark(#f6d3d6,#2e1d21);--g2:light-dark(#e9a3ab,#55303a);--trace:light-dark(#141012,#f7eef0);
+--crit:light-dark(#c8102e,#ff5a6e);--warn:light-dark(#a85d00,#f0a33a);--ok:light-dark(#2f6f5e,#7cc8b0);--attn:light-dark(#c8102e,#ff5a6e);
+--panel:light-dark(#fbf8f8,#1a1315);--side:light-dark(#f7f1f2,#171012)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Inter Tight",system-ui,sans-serif}
+h1{font-size:clamp(26px,3.2vw,36px);line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:17px;margin:0 0 10px;letter-spacing:-.01em}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--crit);outline-offset:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px max(2vw,16px);border-bottom:1px solid var(--rule);background:var(--bg)}
+.brand{font:700 18px "Inter Tight",sans-serif;display:flex;align-items:center;gap:8px}
+.brand svg{width:26px;height:26px}
+.top .meta{color:var(--mute);font-size:14px;margin-left:auto}
+.app{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:calc(100vh - 56px)}
+.side{background:var(--side);border-right:1px solid var(--rule);padding:14px}
+.side input{width:100%;padding:10px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);font-size:16px;margin-bottom:10px}
+.counts{display:flex;gap:12px;font-size:14px;color:var(--mute);margin:0 2px 10px;flex-wrap:wrap}
+.counts b{color:var(--ink)}
+.roster{display:flex;flex-direction:column;gap:6px}
+.pt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;padding:10px 12px;border:1px solid transparent;border-radius:10px;background:transparent;min-height:44px}
+.pt:hover{background:var(--bg);border-color:var(--rule)}
+.pt[aria-current=true]{background:var(--bg);border-color:var(--ink)}
+.pt .nm{font-weight:700}
+.pt .sub{font-size:14px;color:var(--mute);grid-column:1}
+.pt .hr{grid-row:1/3;grid-column:2;align-self:center;text-align:right;font:700 24px/1 "Inter Tight",sans-serif;white-space:nowrap}
+.pt .hr small{display:block;font:400 13px "Atkinson Hyperlegible",sans-serif;color:var(--mute)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;white-space:nowrap}
+.tag i{width:9px;height:9px;border-radius:50%;background:currentColor;display:inline-block}
+.tag.crit{color:var(--crit)}.tag.warn{color:var(--warn)}.tag.ok{color:var(--ok)}.tag.off{color:var(--mute)}
+.tag.crit i{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.25}}
+main{padding:18px max(2vw,16px) 40px;display:flex;flex-direction:column;gap:18px}
+.head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between}
+.who{color:var(--mute);font-size:15px;margin-top:6px}
+.who b{color:var(--ink)}
+.dev{font-size:14px;color:var(--mute);text-align:right}
+.strip{border:1px solid var(--g2);border-radius:10px;overflow:hidden;background:var(--paper)}
+.striphd{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--g2);font-size:14px}
+.striphd .sp{margin-left:auto;color:var(--mute)}
+.key{display:inline-flex;align-items:center;gap:6px}
+.key i{width:16px;height:10px;background:color-mix(in srgb,var(--attn) 30%,transparent);display:inline-block;border-radius:2px}
+.fig{position:relative;height:clamp(200px,30vh,280px)}
+.fig>canvas,.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.nosig{position:absolute;left:12px;top:10px;background:var(--bg);border:1px solid var(--rule);padding:4px 10px;border-radius:6px;font-size:14px;font-weight:700}
+.h3d canvas{display:block;width:100%;height:clamp(260px,46vh,440px);touch-action:none;cursor:grab}
+.h3d .heads{display:grid;grid-template-columns:1fr 1fr;text-align:center;font-size:14px;gap:8px}
+.h3d .heads b{display:block;font:700 17px "Inter Tight",sans-serif}
+.h3d .heads span{color:var(--mute)}
+.h3d .heads .bad b{color:var(--warn)}
+.h3d .note3{font-size:13px;color:var(--mute);margin:6px 0 0}
+.row{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:14px 16px}
+.call{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.call .num{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.bars{display:grid;grid-template-columns:max-content minmax(0,1fr) 3.2em;gap:6px 10px;align-items:center;margin:10px 0;font-size:14px}
+.bar{height:10px;background:var(--rule);border-radius:5px;overflow:hidden}
+.bar b{display:block;height:100%;background:var(--mute)}
+.bar.top b{background:var(--crit)}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums}
+.why{font-size:15px;margin:8px 0 0}
+.vit{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:12px}
+.vt{border-top:2px solid var(--rule);padding-top:6px}
+.vt.bad{border-color:var(--crit)}.vt.mid{border-color:var(--warn)}
+.vt .l{font-size:14px;color:var(--mute)}
+.vt .num{font-size:clamp(24px,2.6vw,30px);font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.vt .num small{font:400 14px "Atkinson Hyperlegible",sans-serif;color:var(--mute);margin-left:3px}
+.vt .b{font-size:13px;color:var(--mute);white-space:nowrap}
+.trend{position:relative;height:240px}
+.trend svg{position:absolute;inset:0;width:100%;height:100%}
+.trend text{font-size:13px;fill:var(--mute);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.alerts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.alerts li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.alerts li:last-child{border-bottom:0}
+.alerts .t{font-size:13px;color:var(--mute);white-space:nowrap}
+.alerts .acked{opacity:.55}
+.btn{border:1px solid var(--rule);background:var(--bg);border-radius:8px;padding:8px 12px;min-height:44px;font-size:14px;font-weight:700}
+.btn:hover{border-color:var(--ink)}
+.risk label{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px}
+.risk input[type=checkbox]{width:20px;height:20px;accent-color:var(--crit)}
+.risk .pts{margin-left:auto;color:var(--mute);font-size:13px}
+.score{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border-top:1px solid var(--rule);margin-top:6px;padding-top:10px}
+.score .num{font-size:34px;font-weight:700}
+.note textarea{width:100%;min-height:96px;border:1px solid var(--rule);border-radius:8px;padding:10px;background:var(--bg);font-size:16px;resize:vertical}
+.foot{font-size:14px;color:var(--mute);display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--rule);padding-top:12px}
+details textarea{width:100%;min-height:140px;font:13px ui-monospace,Menlo,monospace;border:1px solid var(--rule);border-radius:8px;padding:8px;background:var(--bg)}
+.err{color:var(--crit);font-size:14px}
+@media(max-width:900px){
+.app{grid-template-columns:minmax(0,1fr)}
+.side{border-right:0;border-bottom:1px solid var(--rule);padding:10px max(2vw,16px)}
+.roster{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
+.pt{flex:0 0 230px;scroll-snap-align:start;background:var(--bg);border-color:var(--rule)}
+}
+@media(max-width:700px){.row{grid-template-columns:minmax(0,1fr)}.dev{text-align:left}.top .meta{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.tag.crit i{animation:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28C6 21 3 15 3 10.5 3 6.9 5.9 4 9.4 4c2.7 0 4.8 1.5 6.6 3.8C17.8 5.5 19.9 4 22.6 4 26.1 4 29 6.9 29 10.5 29 15 26 21 16 28Z" fill="var(--crit)"/><path d="M5 15h6l2-4 3 9 2.5-6H27" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>CardioTwin</div>
+  <span style="font-size:14px;color:var(--mute)">Clinician console · Remote cardiac ward</span>
+  <span class="tag off" id="mode"><i></i>Demo data</span>
+  <span class="meta" id="clock"></span>
+</header>
+<div class="app">
+  <aside class="side" aria-label="Patients">
+    <input id="q" type="search" placeholder="Search patients" aria-label="Search patients">
+    <div class="counts" id="counts"></div>
+    <div class="roster" id="roster"></div>
+  </aside>
+  <main>
+    <form id="login" class="card" hidden style="max-width:420px">
+      <h2>Clinician sign-in</h2>
+      <label for="lu">Username</label>
+      <input id="lu" autocomplete="username" style="width:100%;padding:10px;margin:4px 0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);font-size:16px">
+      <label for="lp">Password</label>
+      <input id="lp" type="password" autocomplete="current-password" style="width:100%;padding:10px;margin:4px 0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);font-size:16px">
+      <button class="btn" type="submit">Sign in</button> <span id="lerr" class="err"></span>
+    </form>
+    <div class="head">
+      <div>
+        <h1 id="title"></h1>
+        <div class="who" id="who"></div>
+      </div>
+      <div class="dev" id="dev"></div>
+    </div>
+    <section class="card h3d" aria-label="3D heart twin">
+      <h2>3D heart twin</h2>
+      <div class="heads"><div><b>Healthy reference</b><span id="h3dRef"></span></div><div id="h3dNowBox"><b id="h3dState">This patient now</b><span id="h3dNow"></span></div></div>
+      <canvas id="heart" tabindex="0" role="img" aria-label="3D heart models. Drag or use arrow keys to rotate."></canvas>
+      <p class="why" id="h3dWhy" aria-live="polite"></p>
+      <label class="note3" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:15px"><input type="checkbox" id="h3dIn" style="width:20px;height:20px">See inside (cutaway model: septum, valves, papillary muscles)</label>
+      <p class="note3">Drag to rotate. Yellow: electrical conduction system. Amber: where the ECG analysis points to a problem. This is a generic heart driven by single-lead ECG rhythm and timing; it does not show this patient's own heart. Chamber regions on the surface view and conduction paths are approximate.</p>
+      <p class="note3">Surface view: <a href="https://sketchfab.com/3d-models/realistic-human-heart-3f8072336ce94d18b3d0d055a1ece089">Realistic Human Heart</a> by <a href="https://sketchfab.com/neshallads">neshallads</a>. Cutaway: Browne and Schlehlein, 3D Reference Organ for Heart, Male v1.3, <a href="https://doi.org/10.48539/HBM564.WKNG.249">Human Reference Atlas</a>. Both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, animated; the cutaway is also recoloured, with added vessels.</p>
+    </section>
+    <section class="strip" aria-label="Live ECG">
+      <div class="striphd">
+        <b>Lead II · live</b><span>25 mm/s · 10 mm/mV</span>
+        <span class="key"><i></i>AI attribution (Grad-CAM)</span>
+        <span class="sp" id="sq"></span>
+      </div>
+      <div class="fig" id="fig"><canvas id="ecg"></canvas></div>
+    </section>
+    <div class="row">
+      <section class="card" aria-label="AI rhythm analysis">
+        <h2>AI rhythm call</h2>
+        <div class="call" id="call"></div>
+        <div class="bars" id="bars"></div>
+        <p class="why" id="why"></p>
+      </section>
+      <section class="card" aria-label="Vitals against baseline">
+        <h2>Now vs this patient's twin baseline</h2>
+        <div class="vit" id="vit"></div>
+      </section>
+    </div>
+    <div class="row">
+      <section class="card">
+        <h2 id="trendT">Heart rate, last 24 hours</h2>
+        <div class="trend" id="trend"><svg id="tsvg" role="img" aria-label="24 hour heart rate trend"></svg></div>
+      </section>
+      <section class="card">
+        <h2>Alerts</h2>
+        <ul class="alerts" id="alerts"></ul>
+      </section>
+    </div>
+    <div class="row">
+      <section class="card risk">
+        <h2>Stroke risk from EHR (CHA₂DS₂-VASc)</h2>
+        <div id="risk"></div>
+      </section>
+      <section class="card note">
+        <h2>Clinician note</h2>
+        <textarea id="note" placeholder="Plan, call log, handover…"></textarea>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap">
+          <button class="btn" id="saveNote" type="button">Save note</button><span id="noteMsg" style="font-size:14px;color:var(--mute)"></span>
+        </div>
+      </section>
+    </div>
+    <div class="foot">
+      <span id="clsLine">Classifier: ResNet1D v2.3 trained with federated averaging (Flower) across 4 partner hospitals, round 37. Raw ECG never left any site.</span>
+      <span>Decision support only. Confirm rhythm on a 12-lead ECG before acting.</span>
+      <span id="sampleLine">Sample patients, vitals and signals are synthetic, for demonstration.</span>
+      <details id="ownData">
+        <summary>Load your own patient data (JSON)</summary>
+        <p style="font-size:14px">Paste an array in the same shape as the sample (shown below). Rhythm is one of: normal, af, pvc, brady, lqt.</p>
+        <textarea id="json" aria-label="Patient JSON"></textarea>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap"><button class="btn" id="load" type="button">Load patients</button><button class="btn" id="reset" type="button">Restore sample</button><span id="jmsg" class="err"></span></div>
+      </details>
+    </div>
+  </main>
+</div>
+<span id="probe" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><b style="color:var(--g1)"></b><b style="color:var(--g2)"></b><b style="color:var(--trace)"></b><b style="color:var(--attn)"></b><b style="color:var(--paper)"></b></span>
+<script src="vendor/three.min.js"></script>
+<script src="heart3d.js?v=3"></script>
+<script>
+{
+const SAMPLE=[
+{id:"rm",name:"Rajan Menon",age:78,sex:"M",where:"Home, Kochi",cond:"Post-stroke, bedridden",device:"Chest patch ECG · battery 82%",sig:"Good",status:"crit",rhythm:"af",hr:118,spo2:93,qtc:448,bp:"142/88",hrv:96,base:{hr:72,hrv:34,spo2:96,qtc:440},onset:386,
+ probs:[["Atrial fibrillation",.91],["Atrial flutter",.04],["Normal sinus",.03],["PVC",.02]],
+ why:"Irregularly irregular R–R intervals (variation 21%) and no P waves before QRS carried 84% of the attribution. New since 02:14; previous 30 days in sinus rhythm.",
+ ehr:{chf:0,htn:1,dm:1,stroke:1,vasc:0},alerts:[{m:386,l:"crit",t:"New-onset atrial fibrillation, HR 112–131"},{m:122,l:"warn",t:"SpO₂ 92–93% for 14 min"},{m:40,l:"warn",t:"HR above twin baseline for 6 h"}]},
+{id:"li",name:"Lakshmi Iyer",age:71,sex:"F",where:"Home, Chennai",cond:"Heart failure (HFmrEF), limited mobility",device:"Wrist ECG band · battery 54%",sig:"Fair",status:"warn",rhythm:"pvc",hr:84,spo2:95,qtc:452,bp:"128/76",hrv:41,base:{hr:76,hrv:29,spo2:96,qtc:446},onset:95,
+ probs:[["Ventricular ectopics (PVC)",.86],["Normal sinus",.11],["Ventricular tachycardia",.02],["Atrial fibrillation",.01]],
+ why:"Wide, early QRS complexes without P waves, followed by a compensatory pause. About 11 PVCs a minute, up from 2 a minute at baseline.",
+ ehr:{chf:1,htn:1,dm:0,stroke:0,vasc:1},alerts:[{m:95,l:"warn",t:"PVC burden 11/min, baseline 2/min"},{m:600,l:"info",t:"Band re-fitted by caregiver"}]},
+{id:"jv",name:"Joseph Varghese",age:83,sex:"M",where:"Care home, Thrissur",cond:"Hypertension, on bisoprolol",device:"Chest patch ECG · battery 67%",sig:"Good",status:"warn",rhythm:"brady",hr:46,spo2:96,qtc:430,bp:"118/70",hrv:28,base:{hr:58,hrv:25,spo2:96,qtc:428},onset:250,
+ probs:[["Sinus bradycardia",.88],["Normal sinus",.08],["2° AV block",.03],["Junctional rhythm",.01]],
+ why:"Long, regular R–R intervals (1.30 s) with a normal P wave before every QRS. Dose of bisoprolol was increased 3 days ago.",
+ ehr:{chf:0,htn:1,dm:0,stroke:0,vasc:0},alerts:[{m:250,l:"warn",t:"HR under 50 for 4 h, baseline 58"}]},
+{id:"fs",name:"Fatima Sheikh",age:66,sex:"F",where:"Home, Hyderabad",cond:"On azithromycin for pneumonia",device:"Chest patch ECG · battery 91%",sig:"Good",status:"warn",rhythm:"lqt",hr:74,spo2:95,qtc:492,bp:"124/80",hrv:31,base:{hr:70,hrv:33,spo2:97,qtc:438},onset:180,
+ probs:[["Prolonged QT",.79],["Normal sinus",.18],["T-wave abnormality",.03]],
+ why:"T wave ends late relative to R–R; QTc 492 ms against a twin baseline of 438 ms. Started azithromycin 2 days ago (QT-prolonging).",
+ ehr:{chf:0,htn:0,dm:1,stroke:0,vasc:0},alerts:[{m:180,l:"warn",t:"QTc 492 ms, +54 ms over baseline"}]},
+{id:"ak",name:"Anil Kumar",age:74,sex:"M",where:"Home, Bengaluru",cond:"Post-MI, 8 months",device:"Chest patch ECG · battery 76%",sig:"Good",status:"ok",rhythm:"normal",hr:68,spo2:97,qtc:426,bp:"122/78",hrv:36,base:{hr:66,hrv:35,spo2:97,qtc:424},onset:null,
+ probs:[["Normal sinus",.96],["Sinus arrhythmia",.03],["PVC",.01]],
+ why:"Regular rhythm with a P wave before every QRS. All readings inside this patient's personal range.",
+ ehr:{chf:0,htn:1,dm:0,stroke:0,vasc:1},alerts:[]},
+{id:"mt",name:"Mary Thomas",age:80,sex:"F",where:"Home, Kottayam",cond:"Paroxysmal AF history, on apixaban",device:"Wrist ECG band · offline",sig:"None",status:"off",rhythm:"normal",hr:71,spo2:96,qtc:432,bp:"130/82",hrv:33,base:{hr:70,hrv:32,spo2:96,qtc:430},onset:null,lost:205,
+ probs:[["Normal sinus",.93],["Atrial fibrillation",.05],["PVC",.02]],
+ why:"Last strip before the band went offline was sinus rhythm. Caregiver has been asked to check the band.",
+ ehr:{chf:0,htn:1,dm:0,stroke:0,vasc:0},alerts:[{m:205,l:"warn",t:"No signal for 3 h 25 min"}]}];
+const RHY={normal:"Normal sinus rhythm",af:"Atrial fibrillation",pvc:"Frequent PVCs",brady:"Sinus bradycardia",lqt:"Prolonged QT"};
+const ST={crit:"Needs review",warn:"Watch",ok:"Stable",off:"No signal"};
+const ORDER={crit:0,warn:1,off:2,ok:3};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let shownFor=null;
+let LIVE=false,token=null,trendData=null,wsock=null,wsFor=null;
+let P=store.get("ct-patients",null)||SAMPLE;
+let sel=(location.hash.slice(1)||store.get("ct-sel",""));
+let acked=store.get("ct-acked",{});
+let ehrEdit=store.get("ct-ehr",{});
+const now=new Date();
+const hm=d=>d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+const ago=m=>m<60?m+" min ago":Math.floor(m/60)+" h "+(m%60?m%60+" min ":"")+"ago";
+const at=m=>hm(new Date(now-m*60000));
+function rng(seed){let s=0;for(const c of String(seed))s=(s*31+c.charCodeAt(0))%2147483647;s=s||7;return()=>(s=s*16807%2147483647)/2147483647}
+const cur=()=>P.find(p=>p.id===sel)||P[0];
+
+function renderRoster(){
+  const q=$("q").value.trim().toLowerCase();
+  const list=[...P].sort((a,b)=>ORDER[a.status]-ORDER[b.status]||(b.hr||0)-(a.hr||0)).filter(p=>!q||(p.name+" "+p.cond+" "+RHY[p.rhythm]).toLowerCase().includes(q));
+  const c={crit:0,warn:0,ok:0,off:0};P.forEach(p=>c[p.status]++);
+  $("counts").innerHTML=`<span><b>${c.crit}</b> need review</span><span><b>${c.warn}</b> watch</span><span><b>${c.ok}</b> stable</span><span><b>${c.off}</b> offline</span>`;
+  $("roster").innerHTML=list.length?list.map(p=>`<button class="pt" type="button" data-id="${esc(p.id)}" aria-current="${p.id===sel}">
+    <span class="nm">${esc(p.name)}</span>
+    <span class="sub"><span class="tag ${esc(p.status)}"><i></i>${ST[p.status]||""}</span> · ${esc(RHY[p.rhythm]||p.rhythm)}</span>
+    <span class="hr">${p.status==="off"?"–":esc(p.hr??"–")}<small>bpm</small></span></button>`).join(""):`<p style="color:var(--mute);font-size:14px">No patient matches “${esc(q)}”.</p>`;
+}
+
+function renderMain(soft){
+  if(!P.length)return;
+  const p=cur();
+  const fresh=!soft||shownFor!==p.id;shownFor=p.id;
+  const d=(p.hr==null?p.base.hr:p.hr)-p.base.hr;
+  const un=(p.alerts||[]).find(a=>!a.acked&&a.l!=="info");
+  const titles={af:`${RHY.af} since ${at(p.onset||0)}, rate ${p.hr??"–"} bpm`,pvc:LIVE?`${RHY.pvc} since ${at(p.onset||0)}`:`PVC burden up fivefold since ${at(p.onset||0)}`,brady:`Heart rate ${p.hr??"–"} bpm, ${Math.abs(d)} under this patient's baseline`,lqt:`QTc ${p.qtc??"–"} ms, ${(p.qtc||p.base.qtc)-p.base.qtc} ms over baseline`,normal:p.status==="off"?`No signal for ${ago(p.lost||0).replace(" ago","")}`:p.status==="ok"?`Stable, all readings inside personal range`:(un?un.t:"Needs attention")};
+  $("title").textContent=p.name+": "+(p.status==="off"?titles.normal:(titles[p.rhythm]||RHY[p.rhythm]));
+  $("who").innerHTML=`<b>${esc(p.age)} ${p.sex==="F"?"F":"M"}</b> · ${esc(p.cond)} · ${esc(p.where)}`;
+  $("dev").innerHTML=`${esc(p.device)}<br>Last sync ${p.lost?at(p.lost):"just now"}`;
+  $("sq").textContent="Signal quality: "+p.sig;
+  const top=p.probs[0]||["Waiting for data",0];
+  $("call").innerHTML=`<span class="num" style="color:${p.status==="crit"?"var(--crit)":"inherit"}">${esc(top[0])}</span><span style="color:var(--mute)">${Math.round(top[1]*100)}% confidence</span>`;
+  $("bars").innerHTML=p.probs.map((r,i)=>`<span>${esc(r[0])}</span><span class="bar ${i?"":"top"}"><b style="width:${Math.max(1,r[1]*100)}%"></b></span><span class="v">${Math.round(r[1]*100)}%</span>`).join("");
+  $("why").textContent=p.why;
+  const V=[
+    {l:"Heart rate",v:p.status==="off"?"–":p.hr,u:"bpm",b:`Baseline ${p.base.hr}`,s:Math.abs(d)>=25?"bad":Math.abs(d)>=10?"mid":""},
+    {l:"HRV (RMSSD)",v:p.hrv,u:"ms",b:`Baseline ${p.base.hrv}`,s:p.hrv==null?"":Math.abs(p.hrv-p.base.hrv)>30?"bad":Math.abs(p.hrv-p.base.hrv)>10?"mid":""},
+    {l:"SpO₂",v:p.spo2,u:"%",b:`Baseline ${p.base.spo2}`,s:p.spo2==null?"":p.spo2<92?"bad":p.spo2<95?"mid":""},
+    {l:"QTc",v:p.qtc,u:"ms",b:`Baseline ${p.base.qtc}`,s:p.qtc==null?"":p.qtc>=500?"bad":p.qtc>=470||p.qtc-p.base.qtc>=40?"mid":""},
+    {l:"Blood pressure",v:p.bp,u:"mmHg",b:LIVE?"Last cuff reading":"Cuff, 07:30",s:parseInt(p.bp)>=140?"mid":""}];
+  $("vit").innerHTML=V.map(x=>`<div class="vt ${x.s}"><div class="l">${x.l}</div><div class="num">${esc(x.v??"–")}<small>${x.u}</small></div><div class="b">${esc(x.b)}</div></div>`).join("");
+  const al=(p.alerts||[]).slice().sort((a,b)=>a.m-b.m).slice(0,8);
+  $("alerts").innerHTML=al.length?al.map((a,i)=>{const k=a.id!=null?String(a.id):p.id+":"+a.m;const ok=a.id!=null?a.acked:acked[k];return `<li class="${ok?"acked":""}"><span class="tag ${a.l==="crit"?"crit":a.l==="warn"?"warn":"off"}"><i></i></span><span>${esc(a.t)}<br><span class="t">${at(a.m)} · ${ago(a.m)}${ok?" · acknowledged":""}</span></span>${a.l==="info"?"<span></span>":`<button class="btn" type="button" data-ack="${esc(k)}">${ok?"Undo":"Acknowledge"}</button>`}</li>`}).join(""):`<li><span class="tag ok"><i></i></span><span>No alerts in the last 24 hours.</span><span></span></li>`;
+  if(fresh){$("note").value=store.get("ct-note-"+p.id,"");$("noteMsg").textContent=""}
+  if(fresh)renderRisk();drawTrend();if(!LIVE)buildBeats();
+  renderHeartText(p);
+}
+
+const RISK=[["chf","Heart failure",1],["htn","Hypertension",1],["dm","Diabetes",1],["stroke","Prior stroke / TIA",2],["vasc","Vascular disease (MI, PAD)",1]];
+const ANNUAL=[0.2,0.6,2.2,3.2,4.8,7.2,9.7,11.2,10.8,12.2];
+function renderRisk(){
+  const p=cur();const e=Object.assign({},p.ehr,ehrEdit[p.id]||{});
+  let s=0;RISK.forEach(r=>{if(e[r[0]])s+=r[2]});
+  const ageP=p.age>=75?2:p.age>=65?1:0;s+=ageP;if(p.sex==="F")s+=1;
+  const thr=p.sex==="F"?3:2;
+  const msg=p.rhythm==="af"||/AF/.test(p.cond)?(s>=thr?"Meets the anticoagulation threshold (ESC 2020: ≥2 men, ≥3 women).":"Below the anticoagulation threshold."):"Applies if atrial fibrillation is confirmed.";
+  $("risk").innerHTML=RISK.map(r=>`<label><input type="checkbox" id="rk-${r[0]}" data-rk="${r[0]}" ${e[r[0]]?"checked":""}>${r[1]}<span class="pts">+${r[2]}</span></label>`).join("")+
+   `<label>Age ${esc(p.age)}<span class="pts">+${ageP}</span></label><label>Sex ${p.sex==="F"?"female":"male"}<span class="pts">+${p.sex==="F"?1:0}</span></label>
+   <div class="score"><span class="num">${s}</span><span>points · about ${ANNUAL[Math.min(s,9)]}% stroke risk a year without anticoagulation (Friberg 2012)</span></div><p class="why">${msg}</p>`;
+}
+
+/* 24 h trend, personal baseline band */
+const tsvg=$("tsvg");
+function series(p){if(LIVE)return trendData||[];const r=rng(p.id+"t");const out=[];for(let i=0;i<=144;i++){const m=(144-i)*10;const hour=new Date(now-m*60000).getHours()+new Date(now-m*60000).getMinutes()/60;
+  let v=p.base.hr+5*Math.sin((hour-9)/24*2*Math.PI)+(r()-.5)*6;
+  if(p.onset!=null&&m<=p.onset){if(p.rhythm==="af")v=p.hr+(r()-.5)*20;else if(p.rhythm==="brady")v=p.hr+(r()-.5)*4;else v=v+(p.hr-p.base.hr)}
+  if(p.lost&&m<p.lost)v=null;out.push({m,v})}return out}
+function drawTrend(){
+  const p=cur();const W=tsvg.clientWidth,H=tsvg.clientHeight;if(!W)return;
+  const L=34,R=12,T=14,B=24;const pts=series(p);const vals=pts.map(x=>x.v).filter(v=>v!=null);
+  const lo=Math.floor(Math.min(40,...vals,p.base.hr-12)/20)*20,hi=Math.ceil(Math.max(...vals,p.base.hr+12)/20)*20;
+  const x=m=>L+(1-m/1440)*(W-L-R),y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B);
+  let g="";for(let v=lo;v<=hi;v+=20)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  const step=W<520?720:360;for(let m=1440;m>=0;m-=step)g+=`<text x="${x(m)}" y="${H-6}" text-anchor="${m===1440?"start":m===0?"end":"middle"}">${m===0?"Now":hm(new Date(now-m*60000))}</text>`;
+  g+=`<rect x="${L}" width="${W-L-R}" y="${y(p.base.hr+10)}" height="${y(p.base.hr-10)-y(p.base.hr+10)}" fill="var(--ok)" opacity=".14"/>`;
+  g+=`<text x="${L+6}" y="${y(p.base.hr+10)-5}">Twin baseline ${p.base.hr-10}–${p.base.hr+10} bpm</text>`;
+  let d="",pen=false;pts.forEach(q=>{if(q.v==null){pen=false;return}d+=(pen?"L":"M")+x(q.m).toFixed(1)+" "+y(q.v).toFixed(1);pen=true});
+  g+=`<path d="${d}" fill="none" stroke="${p.status==="crit"?"var(--crit)":"var(--ink)"}" stroke-width="2" stroke-linejoin="round"/>`;
+  const ev=p.onset!=null?p.onset:p.lost;
+  if(ev!=null){const ex=x(ev);const lab=(p.lost?"Signal lost ":p.rhythm==="af"?"AF onset ":"Change ")+at(ev);const right=ex<W*.6;
+    g+=`<line x1="${ex}" x2="${ex}" y1="${T}" y2="${H-B}" stroke="var(--mute)" stroke-dasharray="3 3"/><text x="${right?ex+6:ex-6}" y="${T+12}" text-anchor="${right?"start":"end"}" style="fill:var(--ink)">${lab}</text>`}
+  tsvg.innerHTML=g;
+}
+const tro=new ResizeObserver(drawTrend);tro.observe(tsvg);
+
+/* synthetic ECG with per-beat attribution */
+const cv=$("ecg"),cx=cv.getContext("2d");let beats=[],colors=[],frame=0;
+const gauss=(t,c,w,a)=>a*Math.exp(-((t-c)**2)/(2*w*w));
+function buildBeats(){
+  const p=cur();const r=rng(p.id);beats=[];let t=0;const rr0=60/Math.max(30,p.hr);let since=0;
+  while(t<640){let rr=rr0*(1+.03*Math.sin(t/4)+(r()-.5)*.03),type="n";
+    if(p.rhythm==="af")rr=rr0*(.62+r()*.76);
+    if(p.rhythm==="pvc"&&since>=3&&r()<.33){type="v";rr=rr0*.62;since=0}else since++;
+    const prev=beats[beats.length-1];if(prev&&prev.type==="v")rr=rr0*1.38;
+    t+=rr;beats.push({t,rr,type,a:0})}
+  const mean=beats.reduce((s,b)=>s+b.rr,0)/beats.length;
+  beats.forEach(b=>{b.a=p.rhythm==="af"?Math.min(1,.35+Math.abs(b.rr-mean)/mean*2.2):p.rhythm==="pvc"?(b.type==="v"?1:0):p.rhythm==="brady"?.55:p.rhythm==="lqt"?.7:0});
+}
+function wave(dt,b,p){
+  if(b.type==="v")return gauss(dt,0,.045,1.35)+gauss(dt,.09,.035,-.5)+gauss(dt,.32,.08,-.4);
+  const tq=p.rhythm==="lqt"?.36:.25*Math.sqrt(Math.min(b.rr,1.3));
+  return (p.rhythm==="af"?0:gauss(dt,-.17,.025,.13))+gauss(dt,-.03,.01,-.12)+gauss(dt,0,.012,1.1)+gauss(dt,.03,.012,-.26)+gauss(dt,tq,p.rhythm==="lqt"?.065:.05,.3);
+}
+function region(p,b){return p.rhythm==="af"?[-.28,.05]:p.rhythm==="pvc"?[-.08,.4]:p.rhythm==="brady"?[-b.rr+.45,-.22]:p.rhythm==="lqt"?[.12,.6]:null}
+function readColors(){colors=[...$("probe").children].map(e=>getComputedStyle(e).color)}
+function size(){const dpr=devicePixelRatio||1;cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;cx.setTransform(dpr,0,0,dpr,0,0)}
+const cro=new ResizeObserver(()=>{size();draw()});cro.observe(cv);
+const still=matchMedia("(prefers-reduced-motion: reduce)");
+function draw(){
+  if(!P.length)return;const p=cur();const W=cv.clientWidth,H=cv.clientHeight;if(!W||(!LIVE&&!beats.length))return;
+  if(frame++%30===0)readColors();const [g1,g2,tr,at_,pp]=colors;
+  if(LIVE){drawLive(p,W,H);return}
+  const secs=W<520?4:W<800?5.5:7;const pps=W/secs;const sm=pps*.04;const mv=sm*10;const base=H*.62;
+  cx.fillStyle=pp;cx.fillRect(0,0,W,H);
+  for(let i=0,x=0;x<=W;i++,x=i*sm){cx.fillStyle=i%5?g1:g2;cx.fillRect(Math.round(x),0,1,H)}
+  for(let i=0,y=base%(sm*5);y<=H;i++,y=base%(sm*5)+i*sm){cx.fillStyle=(i%5)?g1:g2;cx.fillRect(0,Math.round(y),W,1)}
+  const off=p.status==="off";const tnow=off?300:(still.matches?300:(performance.now()/1000)%600+20);const t0=tnow-secs;
+  let i0=0;while(i0<beats.length-1&&beats[i0].t<t0-1.2)i0++;
+  cx.fillStyle=at_;
+  for(let i=i0;i<beats.length&&beats[i].t<tnow+1;i++){const b=beats[i];const rg=region(p,b);if(!rg||!b.a)continue;
+    const xa=(b.t+rg[0]-t0)*pps,xb=(b.t+rg[1]-t0)*pps;cx.globalAlpha=.08+.27*b.a;cx.fillRect(xa,4,xb-xa,H-8)}
+  cx.globalAlpha=1;cx.strokeStyle=tr;cx.lineWidth=1.6;cx.lineJoin="round";cx.beginPath();
+  const r=rng("n"+Math.floor(t0*10));
+  for(let px=0;px<=W;px++){const t=t0+px/pps;let v=0;
+    for(let i=i0;i<beats.length&&beats[i].t<t+1;i++){const dt=t-beats[i].t;if(dt>-1)v+=wave(dt,beats[i],p)}
+    if(p.rhythm==="af")v+=.045*Math.sin(t*2*Math.PI*6.3)+.025*Math.sin(t*2*Math.PI*8.9);
+    v+=(r()-.5)*.012;const y=base-v*mv;px?cx.lineTo(px,y):cx.moveTo(px,y)}
+  cx.stroke();
+  if(off){cx.fillStyle=pp;cx.globalAlpha=.55;cx.fillRect(0,0,W,H);cx.globalAlpha=1}
+  const ns=$("fig").querySelector(".nosig");if(off&&!ns){const s=document.createElement("div");s.className="nosig";s.textContent="No signal since "+at(p.lost)+". Last strip shown.";$("fig").append(s)}else if(!off&&ns)ns.remove();
+}
+function loop(){draw();drawHeart();if(!still.matches)requestAnimationFrame(loop);else setTimeout(()=>requestAnimationFrame(loop),1000)}
+
+/* 3D heart twin */
+const heart=window.Heart3D?Heart3D.create($("heart")):null;
+if(!heart){$("heart").hidden=true}
+$("h3dIn").addEventListener("change",e=>heart&&heart.setInside(e.target.checked));
+function renderHeartText(p){
+  if(!window.Heart3D){$("h3dWhy").textContent="The 3D library did not load.";return}
+  const k=p.status==="off"?"off":Heart3D.INFO[p.rhythm]?p.rhythm:"normal";
+  const [head,text]=Heart3D.INFO[k];
+  $("h3dRef").textContent="Normal sinus rhythm, "+(p.base.hr||70)+" bpm";
+  $("h3dState").textContent="This patient: "+head;
+  $("h3dNow").textContent=k==="off"?"State unknown":RHY[p.rhythm]+(p.hr!=null?", "+p.hr+" bpm":"");
+  $("h3dNowBox").className=k==="normal"||k==="off"?"":"bad";
+  const msg=heart?text:"3D view needs WebGL, which this browser has not enabled. "+text;
+  if($("h3dWhy").textContent!==msg)$("h3dWhy").textContent=msg;
+}
+/* beat times (R peaks) in the buffered live ECG, so the 3D heart beats with the strip */
+let found={key:"",beats:[]};
+function liveBeats(rhythm){
+  const x=live.buf,n=x.length,fs=live.fs,key=live.start+":"+n+":"+rhythm;
+  if(found.key===key)return found.beats;
+  const w=Math.round(.12*fs),e=new Float64Array(n),m=new Float64Array(n);
+  for(let i=1;i<n;i++)e[i]=(x[i]-x[i-1])**2;
+  for(let i=0,s=0;i<n;i++){s+=e[i]-(i>=w?e[i-w]:0);m[Math.max(0,i-(w>>1))]=s/w}
+  const thr=.3*([...m].sort((a,b)=>a-b)[Math.floor(.99*(n-1))]||0),gap=.25*fs,pk=[];
+  for(let i=1;i<n-1;i++){if(m[i]<=thr||m[i]<m[i-1]||m[i]<m[i+1])continue;const l=pk[pk.length-1];if(l!==undefined&&i-l<gap){if(m[i]>m[l])pk[pk.length-1]=i}else pk.push(i)}
+  const r=Math.round(.06*fs),times=pk.map(c=>{let best=c;for(let i=Math.max(0,c-r);i<Math.min(n,c+r);i++)if(Math.abs(x[i])>Math.abs(x[best]))best=i;return (live.start+best)/fs});
+  const rr=times.slice(1).map((t,i)=>t-times[i]),med=[...rr].sort((a,b)=>a-b)[rr.length>>1]||1;
+  const beats=times.map((t,i)=>{const d=i?t-times[i-1]:med;return {t,rr:d,type:rhythm==="pvc"&&d<.8*med?"v":"n"}});
+  found={key,beats};return beats;
+}
+function drawHeart(){
+  if(!heart||!P.length)return;
+  const p=cur(),off=p.status==="off"||(LIVE&&!live.buf.length);
+  let t=performance.now()/1000,bs=[];
+  if(LIVE){if(live.buf.length){const end=(live.start+live.buf.length)/live.fs;t=Math.min(end,end-1+(performance.now()-live.at)/1000);bs=liveBeats(p.rhythm)}}
+  else{t=t%600+20;bs=beats}
+  heart.render({t,beats:bs,rhythm:p.rhythm,off,still:still.matches,refHr:p.base.hr||70});
+}
+
+/* events */
+function select(id){sel=id;store.set("ct-sel",id);if(location.hash.slice(1)!==id)history.replaceState(null,"","#"+id);renderRoster();renderMain();if(LIVE){trendData=null;liveReset();openWS(id);loadTrend()}}
+$("roster").addEventListener("click",e=>{const b=e.target.closest(".pt");if(b)select(b.dataset.id)});
+$("q").addEventListener("input",renderRoster);
+$("alerts").addEventListener("click",e=>{const b=e.target.closest("[data-ack]");if(!b)return;const k=b.dataset.ack;if(LIVE){api("POST","/api/alerts/"+k+"/ack").then(refresh).catch(()=>{});return}if(acked[k])delete acked[k];else acked[k]=new Date().toISOString();store.set("ct-acked",acked);renderMain()});
+$("risk").addEventListener("change",e=>{const k=e.target.dataset.rk;if(!k)return;const p=cur();const v=e.target.checked?1:0;if(LIVE){p.ehr=Object.assign({},p.ehr,{[k]:v});api("PATCH","/api/patients/"+p.id+"/ehr",{[k]:v}).catch(()=>{})}else{ehrEdit[p.id]=Object.assign({},ehrEdit[p.id],{[k]:v});store.set("ct-ehr",ehrEdit)}renderRisk()});
+$("saveNote").addEventListener("click",()=>{const p=cur();store.set("ct-note-"+p.id,$("note").value);$("noteMsg").textContent="Saved in this browser at "+hm(new Date())});
+window.addEventListener("hashchange",()=>{const id=location.hash.slice(1);if(P.some(p=>p.id===id)&&id!==sel)select(id)});
+$("json").value=JSON.stringify(SAMPLE.slice(0,1),null,1);
+$("load").addEventListener("click",()=>{try{const a=JSON.parse($("json").value);if(!Array.isArray(a)||!a.length)throw Error("Expected a non-empty array.");
+  a.forEach((p,i)=>{if(!p.id||!p.name||!p.base||!Array.isArray(p.probs))throw Error("Patient "+(i+1)+" needs id, name, base and probs.");if(!RHY[p.rhythm])p.rhythm="normal";if(!ST[p.status])p.status="ok"});
+  P=a;store.set("ct-patients",a);$("jmsg").textContent="";select(a[0].id)}catch(err){$("jmsg").textContent=err.message}});
+$("reset").addEventListener("click",()=>{P=SAMPLE;store.set("ct-patients",null);$("jmsg").textContent="";select(SAMPLE[0].id)});
+const tick=()=>{$("clock").textContent=new Date().toLocaleString([],{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})};tick();setInterval(tick,30000);
+
+
+/* ---------- live mode (backend present) ---------- */
+const live={fs:250,start:0,buf:[],at:0,cams:[]};
+function liveReset(){live.buf=[];live.cams=[];live.start=0}
+async function api(method,path,body){
+  const r=await fetch(path,{method,headers:Object.assign({"Content-Type":"application/json"},token?{Authorization:"Bearer "+token}:{}),body:body===undefined?undefined:JSON.stringify(body)});
+  if(r.status===401){const e=new Error("auth");e.auth=true;throw e}
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  return r.json();
+}
+function setConn(ok){const m=$("mode");m.className="tag "+(ok?"ok":"warn");m.innerHTML="<i></i>"+(ok?"Live":"Live · reconnecting")}
+function showLogin(){$("login").hidden=false;$("lu").focus()}
+async function refresh(){
+  try{
+    const a=await api("GET","/api/patients");
+    if(!a.length){setConn(true);return}
+    P=a;if(!P.some(x=>x.id===sel))sel=P[0].id;
+    $("login").hidden=true;renderRoster();renderMain(true);setConn(true);
+    if(!wsock||wsFor!==sel)openWS(sel);
+  }catch(e){if(e.auth)showLogin();setConn(false)}
+}
+async function loadTrend(){try{trendData=await api("GET","/api/patients/"+encodeURIComponent(cur().id)+"/trend");drawTrend()}catch(e){}}
+function openWS(id){
+  if(wsock){const o=wsock;wsock=null;o.onclose=null;o.close()}
+  wsFor=id;
+  const s=new WebSocket((location.protocol==="https:"?"wss":"ws")+"://"+location.host+"/ws/patients/"+encodeURIComponent(id)+(token?"?token="+encodeURIComponent(token):""));
+  wsock=s;
+  s.onmessage=ev=>{
+    if(wsFor!==id)return;
+    const m=JSON.parse(ev.data);
+    if(m.type==="ecg"){
+      live.fs=m.fs;
+      if(!live.buf.length||m.start!==live.start+live.buf.length){live.buf=m.samples.slice();live.start=m.start;live.cams=[]}
+      else for(const v of m.samples)live.buf.push(v);
+      const max=live.fs*20;
+      if(live.buf.length>max){live.start+=live.buf.length-max;live.buf=live.buf.slice(-max)}
+      live.at=performance.now();
+    }else if(m.type==="analysis"){
+      live.cams.push({s:m.end-m.cam.length,a:m.cam});live.cams=live.cams.slice(-3);refresh();
+    }
+  };
+  s.onclose=()=>{if(wsock===s&&wsFor===id)setTimeout(()=>{if(wsock===s)openWS(id)},3000)};
+}
+function setNosig(msg){
+  const f=$("fig");let n=f.querySelector(".nosig");
+  if(msg){if(!n){n=document.createElement("div");n.className="nosig";f.append(n)}if(n.textContent!==msg)n.textContent=msg}else if(n)n.remove();
+}
+function drawLive(p,W,H){
+  const [g1,g2,tr,at_,pp]=colors;
+  const secs=W<520?4:W<800?5.5:7,pps=W/secs,sm=pps*.04,mv=sm*10,base=H*.62;
+  cx.fillStyle=pp;cx.fillRect(0,0,W,H);
+  for(let i=0,x=0;x<=W;i++,x=i*sm){cx.fillStyle=i%5?g1:g2;cx.fillRect(Math.round(x),0,1,H)}
+  for(let i=0,y=base%(sm*5);y<=H;i++,y=base%(sm*5)+i*sm){cx.fillStyle=(i%5)?g1:g2;cx.fillRect(0,Math.round(y),W,1)}
+  const n=live.buf.length;
+  setNosig(!n?"Waiting for signal from the device…":p.status==="off"?"No signal since "+at(p.lost||0):"");
+  if(!n)return;
+  const tEnd=(live.start+n)/live.fs;
+  const te=still.matches?tEnd:Math.min(tEnd,tEnd-1+(performance.now()-live.at)/1000);
+  const t0=te-secs;
+  const vals=[];
+  for(let px=0;px<=W;px+=4){const i=Math.round((t0+px/pps)*live.fs)-live.start;if(i>=0&&i<n)vals.push(live.buf[i])}
+  vals.sort((a,b)=>a-b);const med=vals.length?vals[vals.length>>1]:0;
+  cx.fillStyle=at_;
+  for(let px=0;px<=W;px++){
+    const a=Math.round((t0+px/pps)*live.fs);
+    for(let k=live.cams.length-1;k>=0;k--){const sg=live.cams[k],j=a-sg.s;
+      if(j>=0&&j<sg.a.length){const c=sg.a[j];if(c>.15){cx.globalAlpha=.05+.2*c;cx.fillRect(px,4,1,H-8)}break}}
+  }
+  cx.globalAlpha=1;cx.strokeStyle=tr;cx.lineWidth=1.6;cx.lineJoin="round";cx.beginPath();
+  let pen=false;
+  for(let px=0;px<=W;px++){
+    const i=Math.round((t0+px/pps)*live.fs)-live.start;
+    if(i<0||i>=n){pen=false;continue}
+    const y=base-(live.buf[i]-med)*mv;
+    if(pen)cx.lineTo(px,y);else{cx.moveTo(px,y);pen=true}
+  }
+  cx.stroke();
+}
+$("login").addEventListener("submit",async e=>{
+  e.preventDefault();$("lerr").textContent="";
+  try{
+    const r=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("lu").value,password:$("lp").value})});
+    if(!r.ok)throw new Error("Wrong username or password");
+    token=(await r.json()).token;store.set("ct-token",token);$("lp").value="";
+    if(wsock){const o=wsock;wsock=null;o.onclose=null;o.close()}
+    await refresh();
+  }catch(err){$("lerr").textContent=err.message}
+});
+async function boot(){
+  let health=null;
+  try{
+    const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),2500);
+    const r=await fetch("/api/health",{signal:ctl.signal});clearTimeout(t);
+    if(r.ok){const h=await r.json();if(h&&h.ok)health=h}
+  }catch(e){}
+  if(health){
+    LIVE=true;token=store.get("ct-token",null);P=[];sel=location.hash.slice(1)||store.get("ct-sel","");
+    $("clsLine").textContent="Classifier: "+health.model+".";
+    $("sampleLine").textContent="Patients and signals come from the CardioTwin backend. Simulator data is synthetic.";
+    $("ownData").hidden=true;setConn(true);
+    await refresh();
+    setInterval(refresh,5000);setInterval(loadTrend,60000);
+    if(P.length)loadTrend();
+  }else{
+    if(!P.some(p=>p.id===sel))sel=[...P].sort((a,b)=>ORDER[a.status]-ORDER[b.status])[0].id;
+    renderRoster();renderMain();
+  }
+  size();readColors();loop();
+}
+boot();
+}
+</script>
+</body>
+</html>

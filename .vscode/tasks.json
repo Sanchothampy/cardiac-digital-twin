@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Create venv + install backend",
+      "type": "shell",
+      "command": "python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt",
+      "windows": { "command": "py -m venv .venv; .venv\\Scripts\\pip install -r backend\\requirements.txt" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Install ML requirements",
+      "type": "shell",
+      "command": ".venv/bin/pip install -r ml/requirements.txt",
+      "windows": { "command": ".venv\\Scripts\\pip install -r ml\\requirements.txt" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run backend tests",
+      "type": "shell",
+      "command": "cd backend && ../.venv/bin/pytest -q",
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

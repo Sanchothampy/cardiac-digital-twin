@@ -1,0 +1,9 @@
+numpy>=1.26,<2.0   # torch 2.2 (newest build for Python 3.9 / Intel Mac) needs NumPy 1.x
+scipy>=1.11
+pandas>=2.0
+scikit-learn>=1.4
+matplotlib>=3.8
+wfdb>=4.1
+tqdm>=4.66
+torch>=2.2
+flwr>=1.8   # only needed for the real multi-process Flower run

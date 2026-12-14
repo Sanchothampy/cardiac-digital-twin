@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.debugpy",
+    "ms-python.black-formatter",
+    "ms-toolsai.jupyter",
+    "platformio.platformio-ide",
+    "ritwickdey.liveserver",
+    "humao.rest-client"
+  ]
+}

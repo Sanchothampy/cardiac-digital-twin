@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+backend/*.db
+ml/data/*
+!ml/data/README.md
+ml/checkpoints/*.pt
+ml/reports/*
+!ml/reports/.gitkeep
+firmware/esp32_ecg/secrets.h
+.DS_Store
